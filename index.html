@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>RALLY X — Mobile</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#101820;font-family:system-ui,Arial;color:#fff;touch-action:none}
+#game{position:fixed;inset:0}canvas{display:block;width:100%;height:100%}
+#hud{position:absolute;inset:0;pointer-events:none;padding:env(safe-area-inset-top) 14px 14px}
+.top{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+.panel{background:#07121dcc;border:1px solid #ffffff30;border-radius:14px;padding:9px 13px;backdrop-filter:blur(8px);box-shadow:0 6px 25px #0005}
+#speed{font-size:30px;font-weight:900;line-height:1}small{font-size:10px;letter-spacing:1.5px;color:#b9c9d5}
+#gear{font-size:13px;color:#ffcf56;font-weight:800}#distance{font-weight:800;font-size:15px}
+#message{position:absolute;top:18%;left:50%;transform:translateX(-50%);font-weight:900;font-size:clamp(22px,6vw,42px);text-align:center;text-shadow:0 3px 15px #000;white-space:nowrap}
+#controls{position:absolute;bottom:max(18px,env(safe-area-inset-bottom));left:0;right:0;display:flex;justify-content:space-between;align-items:end;padding:0 18px;pointer-events:auto}
+.cluster{display:flex;gap:12px;align-items:end}
+.control{width:72px;height:72px;border-radius:22px;border:1px solid #ffffff55;background:linear-gradient(#ffffff35,#06111dcc);color:white;font-size:27px;font-weight:900;box-shadow:0 7px 20px #0006;touch-action:none;user-select:none}
+.control:active,.control.on{background:linear-gradient(#ffbd43,#b84c12);transform:scale(.96)}
+#gas{height:88px;width:78px;background:linear-gradient(#f7c64b,#bd4d14)}
+#brake{height:70px;width:70px;background:linear-gradient(#f36a56,#861c1c)}
+#hint{position:absolute;bottom:112px;left:50%;transform:translateX(-50%);font-size:11px;color:#fff;text-shadow:0 2px 6px #000;white-space:nowrap}
+#start{position:absolute;inset:0;background:linear-gradient(#08131dcc,#061018eF);display:flex;align-items:center;justify-content:center;text-align:center;padding:24px}
+.card{max-width:390px;background:#0d1b25ed;border:1px solid #ffffff30;border-radius:24px;padding:25px;box-shadow:0 20px 70px #0009}
+h1{font-size:38px;line-height:.95;margin:0 0 8px;font-style:italic;letter-spacing:-2px}h1 span{color:#ffb62e}
+.card p{color:#c1d0d9;line-height:1.45;font-size:14px}
+#play{border:0;border-radius:14px;padding:15px 28px;background:linear-gradient(90deg,#ffb52e,#e85a24);color:#17120a;font-weight:1000;font-size:17px;width:100%;margin-top:8px}
+#status{font-size:11px;color:#a8b7c1;margin-top:12px}
+</style>
+</head>
+<body>
+<div id="game"></div>
+<div id="hud">
+ <div class="top">
+  <div class="panel"><div id="speed">000</div><small>KM/H</small></div>
+  <div class="panel" style="text-align:right"><div id="gear">GEAR 1</div><div id="distance">0.00 KM</div><small>ETAP LEŚNY</small></div>
+ </div>
+ <div id="message">RALLY X</div>
+ <div id="hint">LEWO / PRAWO — SKRĘT • GAZ — JAZDA • HAMULEC — ZWOLNIJ</div>
+ <div id="controls">
+  <div class="cluster">
+   <button class="control" id="left">◀</button>
+   <button class="control" id="right">▶</button>
+  </div>
+  <div class="cluster">
+   <button class="control" id="brake">▼</button>
+   <button class="control" id="gas">▲</button>
+  </div>
+ </div>
+</div>
+<div id="start">
+ <div class="card">
+  <h1>RALLY <span>X</span></h1>
+  <p>Wskakuj do kokpitu. Leśny odcinek, szuter, zakręty i pełna kontrola nad autem. Złap przyczepność i nie wyląduj w lesie. 💀</p>
+  <button id="play">START RAJDU</button>
+  <div id="status">Sterowanie dotykowe • Widok 3D • Telefon</div>
+ </div>
+</div>
+<script>
+(function loadThree(){
+  var urls = [
+    "https://cdnjs.cloudflare.com/ajax/libs/three.js/0.152.2/three.min.js",
+    "https://cdn.jsdelivr.net/npm/three@0.152.2/build/three.min.js",
+    "https://unpkg.com/three@0.152.2/build/three.min.js"
+  ];
+  var index = 0;
+  function next(){
+    if (window.THREE) return;
+    if (index >= urls.length) {
+      window.__threeLoadFailed = true;
+      return;
+    }
+    var s = document.createElement("script");
+    s.src = urls[index++];
+    s.onload = function(){ window.__threeReady = true; };
+    s.onerror = next;
+    document.head.appendChild(s);
+  }
+  next();
+})();
+</script>
+<script>
+(async()=>{
+try {
+const root=document.getElementById('game'),speedEl=document.getElementById('speed'),gearEl=document.getElementById('gear'),distEl=document.getElementById('distance'),msg=document.getElementById('message'),overlay=document.getElementById('start');
+for(let attempt=0; !window.THREE && attempt<100; attempt++) {
+  await new Promise(resolve=>setTimeout(resolve,100));
+}
+if(!window.THREE){
+  document.getElementById('status').textContent='Nie udało się pobrać silnika 3D z CDN. Sprawdź internet i otwórz grę ponownie.';
+  return;
+}
+const scene=new THREE.Scene();scene.background=new THREE.Color(0x9bb7c5);scene.fog=new THREE.Fog(0x9bb7c5,45,190);
+const camera=new THREE.PerspectiveCamera(65,innerWidth/innerHeight,.1,350);
+const renderer=new THREE.WebGLRenderer({antialias:true, powerPreference:'high-performance'});renderer.setPixelRatio(Math.min(devicePixelRatio,1.7));renderer.setSize(innerWidth,innerHeight);renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;root.appendChild(renderer.domElement);
+scene.add(new THREE.HemisphereLight(0xdceeff,0x596044,2.0));
+const sun=new THREE.DirectionalLight(0xffedcf,2.4);sun.position.set(-25,45,15);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);scene.add(sun);
+const mat=(c,r=1)=>new THREE.MeshStandardMaterial({color:c,roughness:r});
+const ground=new THREE.Mesh(new THREE.PlaneGeometry(500,500),mat(0x526447));ground.rotation.x=-Math.PI/2;ground.position.y=-.12;ground.receiveShadow=true;scene.add(ground);
+const roadMat=mat(0x625b50),edgeMat=mat(0xb9a98b),lineMat=mat(0xe4d9b8),grassMat=mat(0x43583a);
+const road=new THREE.Group();scene.add(road);
+const curvePoints=[];for(let i=0;i<=120;i++){let z=20-i*3.2;let x=Math.sin(i*.052)*11+Math.sin(i*.017)*13;curvePoints.push(new THREE.Vector3(x,0,z));}
+const path=new THREE.CatmullRomCurve3(curvePoints);
+const roadGeo=new THREE.BufferGeometry();const verts=[],inds=[];const N=400;
+for(let i=0;i<=N;i++){const t=i/N,p=path.getPoint(t),tan=path.getTangent(t),side=new THREE.Vector3(-tan.z,0,tan.x).normalize();for(const w of [-5.2,5.2]){let v=p.clone().addScaledVector(side,w);verts.push(v.x,0.02,v.z);}if(i<N){let a=i*2;inds.push(a,a+1,a+2,a+1,a+3,a+2);}}
+roadGeo.setAttribute('position',new THREE.Float32BufferAttribute(verts,3));roadGeo.setIndex(inds);roadGeo.computeVertexNormals();let roadMesh=new THREE.Mesh(roadGeo,roadMat);roadMesh.receiveShadow=true;road.add(roadMesh);
+function makeRibbon(offset,width,material){let v=[],idx=[];for(let i=0;i<=N;i++){let p=path.getPoint(i/N),t=path.getTangent(i/N),s=new THREE.Vector3(-t.z,0,t.x).normalize();for(let w of [offset-width/2,offset+width/2]){let q=p.clone().addScaledVector(s,w);v.push(q.x,.045,q.z);}if(i<N){let a=i*2;idx.push(a,a+1,a+2,a+1,a+3,a+2);}}let g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(v,3));g.setIndex(idx);g.computeVertexNormals();let m=new THREE.Mesh(g,material);road.add(m);}
+makeRibbon(-5.35,.35,edgeMat);makeRibbon(5.35,.35,edgeMat);
+for(let i=0;i<70;i++){let t=i/70,p=path.getPoint(t),tan=path.getTangent(t),s=new THREE.Vector3(-tan.z,0,tan.x).normalize();for(let side of [-1,1]){let q=p.clone().addScaledVector(s,side*(8+Math.random()*13));let trunk=new THREE.Mesh(new THREE.CylinderGeometry(.13,.22,2.2,6),mat(0x493323));trunk.position.set(q.x,1.1,q.z);trunk.castShadow=true;scene.add(trunk);let crown=new THREE.Mesh(new THREE.ConeGeometry(1.5+Math.random(),4+Math.random()*2,7),mat([0x244a32,0x315b38,0x1e402b][i%3]));crown.position.set(q.x,3.8,q.z);crown.castShadow=true;scene.add(crown);}}
+const car=new THREE.Group();scene.add(car);
+const body=new THREE.Mesh(new THREE.BoxGeometry(2.05,.55,4.0),mat(0xc92d20,.55));body.position.y=.85;body.castShadow=true;car.add(body);
+const hood=new THREE.Mesh(new THREE.BoxGeometry(1.85,.18,1.25),mat(0xe64a2e));hood.position.set(0,1.12,-1.05);car.add(hood);
+const cabin=new THREE.Mesh(new THREE.BoxGeometry(1.55,.65,1.85),mat(0x172b37,.25));cabin.position.set(0,1.42,.25);cabin.castShadow=true;car.add(cabin);
+const roof=new THREE.Mesh(new THREE.BoxGeometry(1.58,.12,1.8),mat(0xbfc6c9));roof.position.set(0,1.78,.25);car.add(roof);
+const spoiler=new THREE.Mesh(new THREE.BoxGeometry(2,.12,.3),mat(0x17191b));spoiler.position.set(0,1.55,1.95);car.add(spoiler);
+const wheelMat=mat(0x101214),rim=mat(0x9ca5aa,.45);const wheels=[];
+for(let x of [-1.03,1.03])for(let z of [-1.25,1.25]){let w=new THREE.Mesh(new THREE.CylinderGeometry(.43,.43,.28,16),wheelMat);w.rotation.z=Math.PI/2;w.position.set(x,.48,z);w.castShadow=true;car.add(w);wheels.push(w);let r=new THREE.Mesh(new THREE.CylinderGeometry(.2,.2,.3,12),rim);r.rotation.z=Math.PI/2;r.position.copy(w.position);car.add(r);}
+const lampMat=new THREE.MeshStandardMaterial({color:0xfff0b5,emissive:0xffc45b,emissiveIntensity:1.2});for(let x of [-.67,.67]){let l=new THREE.Mesh(new THREE.BoxGeometry(.38,.17,.08),lampMat);l.position.set(x,.96,-2.02);car.add(l);}
+const dustMat=new THREE.MeshStandardMaterial({color:0xb49b77,transparent:true,opacity:.35});
+let dust=[];for(let i=0;i<14;i++){let d=new THREE.Mesh(new THREE.SphereGeometry(.35+Math.random()*.4,7,5),dustMat);scene.add(d);dust.push(d);}
+let speed=0,steer=0,offset=0,progress=0,started=false,crash=0;const keys={left:false,right:false,gas:false,brake:false};
+function bind(id,key){let b=document.getElementById(id);const down=e=>{e.preventDefault();keys[key]=true;b.classList.add('on');};const up=e=>{e.preventDefault();keys[key]=false;b.classList.remove('on');};b.addEventListener('pointerdown',down);['pointerup','pointercancel','pointerleave'].forEach(ev=>b.addEventListener(ev,up));}
+bind('left','left');bind('right','right');bind('gas','gas');bind('brake','brake');
+addEventListener('keydown',e=>{if(e.key==='ArrowLeft'||e.key==='a')keys.left=true;if(e.key==='ArrowRight'||e.key==='d')keys.right=true;if(e.key==='ArrowUp'||e.key==='w')keys.gas=true;if(e.key==='ArrowDown'||e.key==='s')keys.brake=true;});
+addEventListener('keyup',e=>{if(e.key==='ArrowLeft'||e.key==='a')keys.left=false;if(e.key==='ArrowRight'||e.key==='d')keys.right=false;if(e.key==='ArrowUp'||e.key==='w')keys.gas=false;if(e.key==='ArrowDown'||e.key==='s')keys.brake=false;});
+document.getElementById('play').onclick=()=>{overlay.style.display='none';started=true;msg.textContent='JEDZIEMY!';setTimeout(()=>msg.textContent='',1800);};
+function frame(){requestAnimationFrame(frame);let dt=Math.min(clock.getDelta(),.04);if(started){let accel=keys.gas?27:0;speed+=accel*dt;speed-= (keys.brake?52:8+speed*.045)*dt;speed=Math.max(0,Math.min(52,speed));let turn=(keys.right?1:0)-(keys.left?1:0);steer+=(turn-steer)*Math.min(1,dt*7);let p=path.getPoint(Math.min(.995,progress/1250));let tangent=path.getTangent(Math.min(.995,progress/1250));let side=new THREE.Vector3(-tangent.z,0,tangent.x).normalize();offset+=steer*speed*.055*dt;offset*=Math.pow(.995,dt*60);let max=4.2;if(Math.abs(offset)>max){speed=Math.max(0,speed-23*dt);offset=Math.sign(offset)*max;msg.textContent='POZA TRASĄ!';}else if(msg.textContent==='POZA TRASĄ!')msg.textContent='';
+progress+=speed*dt*.95;let pos=p.clone().addScaledVector(side,offset);car.position.set(pos.x,0,pos.z);car.rotation.y=Math.atan2(-tangent.x,-tangent.z)-steer*.12;car.rotation.z=-steer*speed*.0018;wheels.forEach(w=>w.rotation.x+=speed*dt*1.8);
+let look=path.getPoint(Math.min(.999,(progress+15)/1250));camera.position.lerp(new THREE.Vector3(pos.x-tangent.x*8,5.2,pos.z-tangent.z*8),Math.min(1,dt*3));camera.lookAt(look.x,1.1,look.z);
+dust.forEach((d,i)=>{let a=(i/14)*Math.PI*2;d.position.set(pos.x+Math.sin(a)*(.8+i*.06),.2+(i%3)*.2,pos.z+2.7+i*.42);d.scale.setScalar(.6+(speed/52));});
+speedEl.textContent=String(Math.round(speed*3.6)).padStart(3,'0');gearEl.textContent='GEAR '+(speed<8?1:speed<18?2:speed<30?3:speed<43?4:5);distEl.textContent=(progress/1000).toFixed(2)+' KM';
+}else{let p=path.getPoint(.015);camera.position.set(p.x+8,7,p.z+10);camera.lookAt(p.x,0,p.z-10);car.position.set(p.x,0,p.z);}
+renderer.render(scene,camera);}
+const clock=new THREE.Clock();frame();
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(Math.min(devicePixelRatio,1.7));});
+} catch (err) {
+  console.error('RALLY X startup error:', err);
+  const status=document.getElementById('status');
+  if(status) status.textContent='Błąd uruchamiania: '+(err && err.message ? err.message : 'nieznany błąd')+'. Odśwież stronę.';
+}
+})();
+</script>
+</body></html>
